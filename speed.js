@@ -2,7 +2,7 @@ import { WATCH, instrumentEmitter, createRecorder, stagesOf, listenerTotals, adv
 
 // 提速诊断：只放在「更多设置」里的一个折叠项，不新增面板、悬浮层或按钮。
 const KEY = 'puppyThinkLessSpeed';
-const defaults = { enabled: true, capSec: 10, capBuiltin: false, capUnknown: true, cv: true, lite: true };
+const defaults = { enabled: true, capSec: 3, capBuiltin: true, capUnknown: true, cv: true, lite: true, v: 2 };
 const KIND = { normal: '发送', regenerate: '重新生成', swipe: '滑动', continue: '继续', impersonate: '代入' };
 const selfName = (() => {
     try { return decodeURIComponent(new URL(import.meta.url).pathname.match(/\/extensions\/(?:third-party\/)?([^/]+)\//)?.[1] || ''); } catch { return ''; }
@@ -13,6 +13,9 @@ export function mountSpeed(root, version) {
     const es = ctx.eventSource;
     const et = ctx.eventTypes ?? ctx.event_types ?? {};
     const s = ctx.extensionSettings[KEY] = Object.assign({}, defaults, ctx.extensionSettings[KEY]);
+    // 2.8.9：旧版默认 10 秒且不限内置扩展，发送前仍可能卡很久。升级时一次性换成更积极的默认值。
+    if ((s.v || 1) < 2) Object.assign(s, { capSec: 3, capBuiltin: true, capUnknown: true, enabled: true, cv: true, lite: true, v: 2 });
+    ctx.saveSettingsDebounced?.();
     const save = () => ctx.saveSettingsDebounced?.();
     const now = () => performance.now();
     const toast = (kind, text, opt = {}) => { try { window.toastr?.[kind](text, 'Puppy 提速', { timeOut: 6000, ...opt }); } catch { /* ignore */ } };
