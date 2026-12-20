@@ -91,7 +91,7 @@ panel.innerHTML = `
      <path d="M3 5h5M5.5 2.5v5M18 19h3m-1.5-1.5v3" stroke="#cc6383"/>
     </svg>嘎嘎烧烤
    </span>
-   <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>2.8.7
+   <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>2.8.8
   </div>
   <button class="mascot" type="button" aria-label="摸摸小狗"><img alt="" src="${puppy}" draggable="false"></button><span class="pt-pat" role="status" hidden></span>
   <div class="actions">
@@ -406,13 +406,15 @@ function sync() {
     $p('[data-page=mode] span').textContent = passive ? (s.monitor ? '仅统计' : '统计已关闭') : modes.find(([k])=>k===s.mode)[1];
     const route = $p('[data-page=transport]');
     route.hidden = passive || ['off','prompt','preset'].includes(s.mode);
-    route.disabled = vertex || router;
+    const studio = cfg?.chat_completion_source==='makersuite';
+    route.disabled = vertex || router || studio;
     route.querySelector('span').textContent = native ? routes[s.openaiTransport] : vertex ? routes.vertex : cfg?.chat_completion_source==='makersuite' ? routes.aistudio : router ? routes.openrouter : routes[s.transport];
     $p('[data-route-note]').textContent = passive ? '当前模型仅支持统计。可在「更多设置」中开关统计或指定额外模型 ID。' : [
         s.mode === 'direct' ? '直接按预设开篇，保留可见栏目。' : '',
         s.mode === 'preset' ? (s.preserve ? '沿用酒馆原有思考设置。' : '未启用篇幅保护，当前只观察请求。')
         : s.mode === 'prompt' ? '只用提示词控制软目标，不注入调低参数。'
         : s.mode === 'off' ? '' : vertex ? '请求 '+effort+'。酒馆支持该模型的思考档位时无需补丁。'
+        : studio ? '请求 '+effort+'。Google AI Studio 来源固定通过酒馆自带的 reasoning_effort 发送，无需选择注入方式；要用谷歌模式请改用自定义（OpenAI 兼容）来源。'
         : native ? (s.openaiTransport==='google' ? '谷歌模式需要转发补丁和中转支持。' : '请求 '+effort+'。酒馆可能过滤档位，可安装转发补丁。')
         : router ? '请求 '+effort+'，推理摘要沿用酒馆设置。'
         : s.transport === 'google' ? '请求 '+effort+'，需中转支持 extra_body。'+(pure?'':'不请求推理摘要。') : '请求 '+effort+'，需要中转支持。',
@@ -468,15 +470,15 @@ function reset() {
     $p('[data-length-report]').hidden = true;
     $p('.track').hidden = !budget || s.budget === 0;
 }
-function changed() {
+function changed(force = false) {
     guard.cancel();
     if (!s.monitor) { s.usage = false; s.resume = false; }
     memory.save();
-    sync();
-    if (active && s.monitor && s.mode !== 'off') {
+    ctx.saveSettingsDebounced();
+    try { sync(); } catch (error) { console.warn('[Puppy ThinkLess] 面板刷新失败', error); }
+    if (!force && active && s.monitor && s.mode !== 'off') {
         $p('[data-route-note]').textContent = '更改从下一次请求生效，统计仍显示当前回复。';
     } else reset();
-    ctx.saveSettingsDebounced();
 }
 panel.addEventListener('change', e => {
     const field = e.target;
@@ -484,7 +486,8 @@ panel.addEventListener('change', e => {
     if (!Object.hasOwn(defaults, k)) return;
     s[k] = field.type === 'checkbox' ? field.checked : field.value.trim();
     if (['budget','words'].includes(k)) Object.assign(s, normalize(s));
-    changed();
+    // 统计开关变化时必须立刻重绘「统计已关闭 / 等待请求」，不能被残留的进行中状态拦住。
+    changed(k === 'monitor');
 });
 const picker = $p('[data-picker]');
 const card = $p('#puppy-panel');
